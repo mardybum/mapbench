@@ -1,0 +1,96 @@
+From 445a0994e318bc3006383f3ad95b74bfce7e5919 Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 17:03:46 +0100
+Subject: [PATCH 4/4] Browser build: configurable display name and issue URL,
+ no Tiled logo on the start page
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016gfet8UNZoMjkdMNYJbxyM
+---
+ src/tiled/aboutdialog.cpp      |  8 +++++++-
+ src/tiled/libtilededitor.qbs   | 11 ++++++++++-
+ src/tiled/noeditorwidget.cpp   |  4 ++++
+ src/tiled/tiledapplication.cpp |  5 +++++
+ 4 files changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/src/tiled/aboutdialog.cpp b/src/tiled/aboutdialog.cpp
+index 0898d73dc..9b34593a5 100644
+--- a/src/tiled/aboutdialog.cpp
++++ b/src/tiled/aboutdialog.cpp
+@@ -55,7 +55,13 @@ AboutDialog::AboutDialog(QWidget *parent): QDialog(parent)
+ 
+ #ifdef Q_OS_WASM
+     textBrowser->setHtml(QStringLiteral("<p align=\"center\"><b>Unofficial browser build.</b> Not affiliated with or endorsed by the Tiled project. "
+-                                        "Please report problems with this build to its maintainers, not to the Tiled project.</p>\n") + html);
++                                        "Please report problems with this build "
++#ifdef TILED_BROWSER_ISSUES
++                                        "at <a href=\"" TILED_BROWSER_ISSUES "\">" TILED_BROWSER_ISSUES "</a>, "
++#else
++                                        "to its maintainers, "
++#endif
++                                        "not to the Tiled project.</p>\n") + html);
+ #else
+     textBrowser->setHtml(html);
+ #endif
+diff --git a/src/tiled/libtilededitor.qbs b/src/tiled/libtilededitor.qbs
+index 4fba70a6e..a283dfd35 100644
+--- a/src/tiled/libtilededitor.qbs
++++ b/src/tiled/libtilededitor.qbs
+@@ -1,3 +1,4 @@
++import qbs.Environment
+ import qbs.File
+ import qbs.FileInfo
+ import qbs.TextFile
+@@ -43,8 +44,16 @@ Library {  // browser build: static via modules.config.build.libraryType:static
+         ];
+ 
+         // Browser build: Qt for WebAssembly has no QProcess
+-        if (qbs.toolchain.contains("emscripten"))
++        if (qbs.toolchain.contains("emscripten")) {
+             defs.push("TILED_NO_PROCESS");
++            // Optional name and issue tracker of a browser build (set by its build script)
++            var browserName = Environment.getEnv("TILED_BROWSER_NAME");
++            if (browserName)
++                defs.push("TILED_BROWSER_NAME=\"" + browserName + "\"");
++            var browserIssues = Environment.getEnv("TILED_BROWSER_ISSUES");
++            if (browserIssues)
++                defs.push("TILED_BROWSER_ISSUES=\"" + browserIssues + "\"");
++        }
+ 
+         if (project.snapshot)
+             defs.push("TILED_SNAPSHOT");
+diff --git a/src/tiled/noeditorwidget.cpp b/src/tiled/noeditorwidget.cpp
+index 5a636c557..2168d3672 100644
+--- a/src/tiled/noeditorwidget.cpp
++++ b/src/tiled/noeditorwidget.cpp
+@@ -41,6 +41,10 @@ NoEditorWidget::NoEditorWidget(QWidget *parent) :
+     ui->setupUi(this);
+ 
+     ui->logo->setPixmap(QPixmap(QString::fromUtf8(":/images/about-tiled-logo.png")));
++#ifdef Q_OS_WASM
++    // Browser build: unofficial, so it does not show the Tiled logo
++    ui->logo->hide();
++#endif
+ 
+     auto opacityEffect = new QGraphicsOpacityEffect(this);
+     opacityEffect->setOpacity(0.25);
+diff --git a/src/tiled/tiledapplication.cpp b/src/tiled/tiledapplication.cpp
+index b6e2391dd..590a5c4f7 100644
+--- a/src/tiled/tiledapplication.cpp
++++ b/src/tiled/tiledapplication.cpp
+@@ -49,7 +49,12 @@ TiledApplication::TiledApplication(int &argc, char **argv)
+ #else
+     setApplicationName(QLatin1String("tiled"));
+ #endif
++#if defined(Q_OS_WASM) && defined(TILED_BROWSER_NAME)
++    // Browser build: shown under its own name (window titles, start page); settings keep Tiled's keys
++    setApplicationDisplayName(QStringLiteral(TILED_BROWSER_NAME));
++#else
+     setApplicationDisplayName(QLatin1String("Tiled"));
++#endif
+     setApplicationVersion(QLatin1String(AS_STRING(TILED_VERSION)));
+     setDesktopFileName(QLatin1String("org.mapeditor.Tiled"));
+ 
+-- 
+2.47.3
+

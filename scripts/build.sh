@@ -24,6 +24,10 @@ fi
 source "$T/emsdk/emsdk_env.sh" >/dev/null 2>&1
 # Mark the version as a browser build (shown in the About dialog and the title bar)
 export TILED_VERSION="${TILED_VERSION:-1.12.2-browser}"
+export TILED_BROWSER_NAME="${TILED_BROWSER_NAME:-Mapbench}"
+export TILED_BROWSER_ISSUES="${TILED_BROWSER_ISSUES:-https://github.com/mardybum/mapbench/issues}"
+REPO_URL="${REPO_URL:-https://github.com/mardybum/mapbench}"
+RELEASE_TAG="${RELEASE_TAG:-v1.12.2-browser.1}"
 Q=$T/qbs/bin/qbs
 if [ ! -d "$S" ]; then
   $Q setup-toolchains --settings-dir "$S" --type emscripten "$(which emcc)" emcc
@@ -36,12 +40,23 @@ $Q build -j "${JOBS:-3}" -p tiled --settings-dir "$S" -f "$SRC/tiled.qbs" -d "$B
   products.libtiledquick.condition:false products.archive.condition:false products.installer.condition:false \
   project.dbus:false
 OUT=$(dirname "$(find "$B/release" -name tiled.wasm | head -1)")
-"$ROOT/scripts/make-site.sh" tiled "$OUT" "$ROOT/site" "${SITE_TITLE:-Tiled (unofficial browser build)}" "GPL-3.0 (Tiled GPL-2.0-or-later, built with Qt under GPL-3.0)" "${SITE_FOOTER:-}"
+"$ROOT/scripts/make-site.sh" tiled "$OUT" "$ROOT/site" "${SITE_TITLE:-Mapbench}" "GPL-3.0 (Tiled GPL-2.0-or-later, built with Qt under GPL-3.0)" "${SITE_FOOTER:-Mapbench is an unofficial browser build of <a href=\"https://github.com/mapeditor/tiled\">Tiled</a>. Not affiliated with or endorsed by the Tiled project.}"
 rm -rf "$ROOT/site/licenses"
 cp -r "$ROOT/licenses" "$ROOT/site/licenses"
 cp "$ROOT/LICENSE" "$ROOT/site/licenses/LICENSE-GPL-2.0.txt"
 cp "$ROOT/licenses/qt/GPL-3.0-only.txt" "$ROOT/site/licenses/LICENSE-GPL-3.0.txt"
 "$ROOT/scripts/fetch-sources.sh" >/dev/null
+# Source offer: the tarballs are GitHub release assets of this repository; the site keeps the
+# checksums and a permanent page linking to them (and to the repository).
+rm -rf "$ROOT/site/source"
 mkdir -p "$ROOT/site/source"
-cp "$ROOT"/source-bundle/* "$ROOT/site/source/"
-python3 "$ROOT/scripts/source-index.py" "$ROOT/site/source" Tiled
+cp "$ROOT/source-bundle/SHA256SUMS" "$ROOT/site/source/"
+python3 "$ROOT/scripts/source-index.py" "$ROOT/site/source" Tiled "$ROOT/source-bundle" "$REPO_URL" "$RELEASE_TAG"
+cat > "$ROOT/site/vercel.json" <<'JSON'
+{
+  "headers": [
+    { "source": "/(.*)\\.wasm", "headers": [ { "key": "Content-Type", "value": "application/wasm" }, { "key": "Cache-Control", "value": "public, max-age=3600" } ] },
+    { "source": "/(.*)\\.js", "headers": [ { "key": "Cache-Control", "value": "public, max-age=3600" } ] }
+  ]
+}
+JSON

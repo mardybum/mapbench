@@ -1,7 +1,10 @@
-# NAME_TBD: unofficial browser build of Tiled
+# Mapbench: unofficial browser build of Tiled
 
 This repository builds the [Tiled](https://github.com/mapeditor/tiled) map editor for the browser with Qt for WebAssembly.
 It is not affiliated with or endorsed by the Tiled project.
+
+- Live: https://mapbench.vercel.app (if the subdomain was available; see the repository description)
+- Report problems with this build here: https://github.com/mardybum/mapbench/issues (not to the Tiled project)
 
 - Upstream: https://github.com/mapeditor/tiled at commit `f87a88d04efa75750901978ae4ed6dfda5da1b10` (`UPSTREAM_COMMIT`)
 - Changes against upstream: `patches/` (apply with `git am`)
@@ -25,7 +28,10 @@ Linux x86_64 with git, curl, xz and Python 3 including venv (Debian/Ubuntu: `apt
 
     scripts/setup-toolchain.sh   # Qt 6.12.1 wasm (prebuilt, aqtinstall), emsdk 5.0.5, Qbs 3.4.0 into ./toolchain
     scripts/build.sh             # clone upstream, apply patches, Qbs build, write ./site incl. ./site/source and ./site/licenses
-    FROM_TARBALL=site/source/tiled-f87a88d0-browser-patched.tar.xz scripts/build.sh   # same, from the served source instead of GitHub
+    FROM_TARBALL=tiled-f87a88d0-browser-patched.tar.xz scripts/build.sh   # same, from the release asset instead of GitHub
+
+Source tarballs (Qt 6.12.1 qtbase, qtsvg, qtdeclarative, the patched Tiled tree, these scripts, build info) are attached
+to the GitHub release of this repository; the site links them from `source/`.
 
 ## How the port works (short)
 - Qbs with an Emscripten profile and the prebuilt single-thread Qt kit. Libraries and plugins are built static (`config.build.libraryType:static`); plugins are imported with `Q_IMPORT_PLUGIN`, editor resources with `Q_INIT_RESOURCE`.

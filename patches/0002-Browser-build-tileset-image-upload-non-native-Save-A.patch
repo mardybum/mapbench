@@ -1,7 +1,7 @@
 From 6d95bc665e0165c169c0be960f12aaf6dd66d608 Mon Sep 17 00:00:00 2001
 From: mardybum <1913040+mardybum@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 13:23:13 +0100
-Subject: [PATCH 2/3] Browser build: tileset image upload, non-native Save As,
+Subject: [PATCH 2/4] Browser build: tileset image upload, non-native Save As,
  download saved files
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
