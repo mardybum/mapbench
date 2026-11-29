@@ -14,7 +14,7 @@
 | DejaVu fonts (Qt wasm platform plugin) | statically linked resource | Bitstream-Vera | qt-3rdparty/dejayvu--DEJAVU-LICENSE |
 | Further third-party code inside Qt (88 entries) | statically linked | see list | THIRD_PARTY_QT.md, qt-3rdparty/ |
 | zlib (Emscripten port, used by libtiled) | statically linked | Zlib | qt/zlib_LICENSE |
-| Emscripten runtime and libc (musl), libc++ | generated JS and linked libs | MIT / UIUC; musl MIT; Apache-2.0 with LLVM exception | emscripten/ |
+| Emscripten runtime (JS glue, dlmalloc), libc (musl), libc++, libc++abi, compiler-rt | generated JS and linked libs | Emscripten MIT / UIUC; musl MIT; dlmalloc public domain; LLVM libraries Apache-2.0 WITH LLVM-exception | emscripten/ |
 
 Tiled is GPL-2.0-or-later and contains GPL-3.0 code and icons; with Qt used under GPL-3.0 the combined program is distributed under GPL-3.0 (LICENSE-GPL-3.0.txt).
 Complete corresponding source is served next to the site under source/ (Qt 6.12.1 qtbase, qtsvg and qtdeclarative tarballs,
