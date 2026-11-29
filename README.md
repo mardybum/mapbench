@@ -20,7 +20,7 @@ It is not affiliated with or endorsed by the Tiled project.
 - Python and Lua plugins and the other format plugins are not built
 - Opening existing maps from disk goes through the in-tab file dialog only (no browser upload yet)
 - A saved map refers to its tileset image by a path relative to where it was saved inside the tab (e.g. `uploads/<image>` when saved in the home folder); keep the image at that relative place next to the map
-- Safari is untested so far (Chromium and Firefox pass the automated test)
+- Safari is untested so far. Chromium passes the automated test reliably; in headless Firefox the tileset image upload is intermittently lost (3 of 8 runs), cause not found yet. If it happens, click Browse again.
 - The browser build does not contact mapeditor.org: news feed, update check and donation reminder are off; the version shows as `-browser`
 
 ## Build

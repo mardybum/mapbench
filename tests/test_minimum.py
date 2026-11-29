@@ -105,16 +105,17 @@ def main():
         # Paint: red tile at two cells, blue tile dragged along a row
         page.mouse.click(999, 523)
         page.wait_for_timeout(300)
-        for x in (490, 510):
-            page.mouse.move(x, 285)
+        # Points inside the map at both 50 % and 41 % initial zoom
+        for x in (520, 545):
+            page.mouse.move(x, 350)
             page.mouse.down()
             page.mouse.up()
             page.wait_for_timeout(200)
         page.mouse.click(1065, 523)
         page.wait_for_timeout(300)
-        page.mouse.move(490, 320)
+        page.mouse.move(520, 400)
         page.mouse.down()
-        page.mouse.move(600, 320, steps=10)
+        page.mouse.move(640, 400, steps=10)
         page.mouse.up()
         page.wait_for_timeout(500)
         shot(page, "04-painted")
