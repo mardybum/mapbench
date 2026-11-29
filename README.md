@@ -8,7 +8,7 @@ It is not affiliated with or endorsed by the Tiled project.
 - License: Tiled is GPL-2.0-or-later (libtiled BSD-2-Clause); with Qt under GPL-3.0 the built program is distributed under GPL-3.0. Notices: `licenses/THIRD_PARTY.md`
 
 ## What works
-- New map, new tileset from an image picked from your disk (embedded or external), painting tiles, layers, objects
+- New map, new tileset from an image picked from your disk (tested: embedded in the map), painting tiles
 - Save as TMX or JSON (`.tmj`): you choose name and format inside the tab, the file is then handed to the browser
 - JSON and CSV format plugins are built in
 
