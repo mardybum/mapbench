@@ -3,7 +3,7 @@
 This repository builds the [Tiled](https://github.com/mapeditor/tiled) map editor for the browser with Qt for WebAssembly.
 It is not affiliated with or endorsed by the Tiled project.
 
-- Live: https://mapbench.vercel.app (if the subdomain was available; see the repository description)
+- Live: https://mapbench.vercel.app
 - Report problems with this build here: https://github.com/mardybum/mapbench/issues (not to the Tiled project)
 
 - Upstream: https://github.com/mapeditor/tiled at commit `f87a88d04efa75750901978ae4ed6dfda5da1b10` (`UPSTREAM_COMMIT`)
@@ -43,3 +43,4 @@ to the GitHub release of this repository; the site links them from `source/`.
     python3 -m venv .testenv && .testenv/bin/pip install playwright && .testenv/bin/playwright install chromium
     .testenv/bin/python tests/test_minimum.py site             # Chromium
     .testenv/bin/python tests/test_minimum.py site --firefox   # Firefox (playwright install firefox)
+    .testenv/bin/python tests/test_minimum.py https://mapbench.vercel.app   # against the live site

@@ -3,7 +3,7 @@
 Checks: app boots, New Map, New Tileset from an uploaded image (embedded), paint tiles,
 save as TMX and as JSON; both files reach the browser and contain the painted tiles.
 
-Usage: python test_minimum.py <site-dir> [--shots DIR]   (site-dir holds index.html, tiled.js, tiled.wasm)
+Usage: python test_minimum.py <site-dir | https://live-url> [--firefox] [--shots DIR]
 Exit code 0 = PASS. Coordinates assume a 1280x800 viewport and Tiled's default layout.
 """
 import base64
@@ -55,7 +55,9 @@ def main():
         if shots:
             page.screenshot(path=f"{shots}/{name}.png")
 
-    httpd = serve(root)
+    live = root.startswith("http://") or root.startswith("https://")
+    httpd = None if live else serve(root)
+    base = root.rstrip("/") if live else f"http://127.0.0.1:{httpd.server_address[1]}"
     ok = True
     console = []
     with sync_playwright() as p:
@@ -70,7 +72,7 @@ def main():
         page.on("pageerror", lambda e: console.append(f"pageerror: {e}"))
 
         t0 = time.time()
-        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/index.html")
+        page.goto(f"{base}/index.html")
         page.wait_for_function("() => !!document.querySelector('#qt-shadow-container')", timeout=120_000)
         page.wait_for_timeout(4000)
         log(f"booted in {int((time.time() - t0) * 1000)} ms")
@@ -147,7 +149,8 @@ def main():
         save_click()
         saved = downloads if firefox else page.evaluate("() => window.__saved")
         browser.close()
-    httpd.shutdown()
+    if httpd:
+        httpd.shutdown()
 
     files = {s["name"]: base64.b64decode(s["b64"]) for s in saved}
     log(f"saved: {[(n, len(b)) for n, b in files.items()]}")
