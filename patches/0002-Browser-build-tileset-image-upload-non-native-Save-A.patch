@@ -1,0 +1,98 @@
+From 6d95bc665e0165c169c0be960f12aaf6dd66d608 Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 13:23:13 +0100
+Subject: [PATCH 2/2] Browser build: tileset image upload, non-native Save As,
+ download saved files
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016gfet8UNZoMjkdMNYJbxyM
+---
+ src/tiled/documentmanager.cpp  | 18 +++++++++++++++++-
+ src/tiled/newtilesetdialog.cpp | 21 +++++++++++++++++++++
+ 2 files changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/src/tiled/documentmanager.cpp b/src/tiled/documentmanager.cpp
+index 1ef66ba31..06752b468 100644
+--- a/src/tiled/documentmanager.cpp
++++ b/src/tiled/documentmanager.cpp
+@@ -59,6 +59,7 @@
+ #include <QLabel>
+ #include <QMenu>
+ #include <QMessageBox>
++#include <QFile>
+ #include <QScrollBar>
+ #include <QStackedLayout>
+ #include <QTabBar>
+@@ -689,6 +690,15 @@ bool DocumentManager::saveDocument(Document *document, const QString &fileName)
+ 
+     emit documentSaved(document);
+ 
++#ifdef Q_OS_WASM
++    // Browser build: the file now lives in the tab's memory; hand a copy to the browser.
++    {
++        QFile savedFile(fileName);
++        if (savedFile.open(QIODevice::ReadOnly))
++            QFileDialog::saveFileContent(savedFile.readAll(), QFileInfo(fileName).fileName());
++    }
++#endif
++
+     return true;
+ }
+ 
+@@ -718,7 +728,13 @@ bool DocumentManager::saveDocumentAs(Document *document)
+             fileName = QFileDialog::getSaveFileName(mWidget->window(), tr("Save File As"),
+                                                     fileName,
+                                                     filter,
+-                                                    &selectedFilter);
++                                                    &selectedFilter
++#ifdef Q_OS_WASM
++                                                    // Browser build: pick name and format inside the tab;
++                                                    // saveDocument() then hands the file to the browser.
++                                                    , QFileDialog::DontUseNativeDialog
++#endif
++                                                    );
+ 
+             if (!fileName.isEmpty() &&
+                 !Utils::fileNameMatchesNameFilter(fileName, selectedFilter))
+diff --git a/src/tiled/newtilesetdialog.cpp b/src/tiled/newtilesetdialog.cpp
+index 4a9cd0836..9c6a4e6ef 100644
+--- a/src/tiled/newtilesetdialog.cpp
++++ b/src/tiled/newtilesetdialog.cpp
+@@ -28,6 +28,8 @@
+ #include "utils.h"
+ 
+ #include <QFileDialog>
++#include <QFile>
++#include <QDir>
+ #include <QFileInfo>
+ #include <QImage>
+ #include <QMessageBox>
+@@ -263,6 +265,25 @@ void NewTilesetDialog::setMode(Mode mode)
+ void NewTilesetDialog::browse()
+ {
+     const QString filter = Utils::readableImageFormatsFilter();
++#ifdef Q_OS_WASM
++    // Browser build: pick the image from the user's disk and copy it into the tab's memory.
++    QFileDialog::getOpenFileContent(filter, [this](const QString &name, const QByteArray &content) {
++        if (name.isEmpty())
++            return;
++        const QString dir = QDir::homePath() + QLatin1String("/uploads");
++        QDir().mkpath(dir);
++        const QString f = dir + QLatin1Char('/') + QFileInfo(name).fileName();
++        QFile file(f);
++        if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size())
++            return;
++        file.close();
++        mUi->image->setText(f);
++        mPath = f;
++        if (!mNameWasEdited)
++            mUi->name->setText(QFileInfo(f).completeBaseName());
++    }, this);
++    return;
++#endif
+     QString f = QFileDialog::getOpenFileName(this, tr("Tileset Image"), mPath,
+                                              filter);
+     if (!f.isEmpty()) {
+-- 
+2.47.3
+

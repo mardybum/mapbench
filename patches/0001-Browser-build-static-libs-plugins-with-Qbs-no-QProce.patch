@@ -1,0 +1,259 @@
+From df652d7218c03c4be1b92063aba749fc2e84910a Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 13:13:37 +0100
+Subject: [PATCH 1/2] Browser build: static libs/plugins with Qbs, no QProcess,
+ init editor resources, wasm link flags
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016gfet8UNZoMjkdMNYJbxyM
+---
+ qbs/imports/TiledPlugin.qbs  | 19 ++++++++++++-------
+ src/libtiled/libtiled.qbs    |  2 +-
+ src/tiled/command.cpp        | 15 +++++++++++++++
+ src/tiled/libtilededitor.qbs |  6 +++++-
+ src/tiled/scriptprocess.cpp  |  7 +++++++
+ src/tiled/utils.cpp          |  4 ++++
+ src/tiledapp/main.cpp        | 10 ++++++++++
+ src/tiledapp/tiledapp.qbs    | 19 +++++++++++++++++++
+ 8 files changed, 73 insertions(+), 9 deletions(-)
+
+diff --git a/qbs/imports/TiledPlugin.qbs b/qbs/imports/TiledPlugin.qbs
+index 191df9a3e..112ec592e 100644
+--- a/qbs/imports/TiledPlugin.qbs
++++ b/qbs/imports/TiledPlugin.qbs
+@@ -1,6 +1,6 @@
+ import qbs.FileInfo
+ 
+-DynamicLibrary {
++Library {  // browser build: static via modules.config.build.libraryType:static
+     Depends { name: "libtiled" }
+     Depends { name: "cpp" }
+     Depends { name: "Qt"; submodules: "gui" }
+@@ -14,12 +14,17 @@ DynamicLibrary {
+         else
+             return ["$ORIGIN/../.."];
+     }
+-    cpp.defines: [
+-        "QT_DISABLE_DEPRECATED_BEFORE=0x050F00",
+-        "QT_NO_DEPRECATED_WARNINGS",
+-        "QT_NO_FOREACH",
+-        "QT_NO_URL_CAST_FROM_STRING"
+-    ]
++    cpp.defines: {
++        var defs = [
++            "QT_DISABLE_DEPRECATED_BEFORE=0x050F00",
++            "QT_NO_DEPRECATED_WARNINGS",
++            "QT_NO_FOREACH",
++            "QT_NO_URL_CAST_FROM_STRING"
++        ];
++        if (isStaticLibrary)
++            defs.push("QT_STATICPLUGIN");
++        return defs;
++    }
+ 
+     Properties {
+         condition: qbs.targetOS.contains("macos")
+diff --git a/src/libtiled/libtiled.qbs b/src/libtiled/libtiled.qbs
+index 2ceb1efc7..b1cf4d665 100644
+--- a/src/libtiled/libtiled.qbs
++++ b/src/libtiled/libtiled.qbs
+@@ -1,6 +1,6 @@
+ import qbs.Probes as Probes
+ 
+-DynamicLibrary {
++Library {  // browser build: static via modules.config.build.libraryType:static
+     targetName: "tiled"
+     cpp.dynamicLibraryPrefix: "lib"
+ 
+diff --git a/src/tiled/command.cpp b/src/tiled/command.cpp
+index f1b06dba7..4e665d67b 100644
+--- a/src/tiled/command.cpp
++++ b/src/tiled/command.cpp
+@@ -30,6 +30,7 @@
+ #include "worldmanager.h"
+ 
+ #include <QAction>
++#include <QCoreApplication>
+ #include <QDir>
+ #include <QFileInfo>
+ #include <QMessageBox>
+@@ -41,6 +42,7 @@ using namespace Tiled;
+ 
+ namespace Tiled {
+ 
++#ifndef TILED_NO_PROCESS
+ class CommandProcess : public QProcess
+ {
+     Q_OBJECT
+@@ -62,6 +64,8 @@ private:
+     QTemporaryFile mFile;
+ #endif
+ };
++#endif // TILED_NO_PROCESS
++
+ 
+ 
+ static QString replaceVariables(const QString &string, bool quoteValues = true)
+@@ -171,7 +175,15 @@ void Command::execute(bool inTerminal) const
+     }
+ 
+     // Start the process
++#ifndef TILED_NO_PROCESS
+     new CommandProcess(*this, inTerminal, showOutput);
++#else
++    // Browser build: there are no processes to start in a browser tab.
++    Q_UNUSED(inTerminal)
++    Q_UNUSED(showOutput)
++    QMessageBox::information(DocumentManager::instance()->widget(), name,
++                             QCoreApplication::translate("Command", "Running commands is not available in the browser build."));
++#endif
+ }
+ 
+ /**
+@@ -229,6 +241,7 @@ Command Command::fromVariant(const QVariant &variant)
+     return command;
+ }
+ 
++#ifndef TILED_NO_PROCESS
+ CommandProcess::CommandProcess(const Command &command, bool inTerminal, bool showOutput)
+     : QProcess(DocumentManager::instance())
+     , mName(command.name)
+@@ -346,3 +359,5 @@ void CommandProcess::reportErrorAndDelete(const QString &error)
+ }
+ 
+ #include "command.moc"
++#endif // TILED_NO_PROCESS
++
+diff --git a/src/tiled/libtilededitor.qbs b/src/tiled/libtilededitor.qbs
+index 76128ed88..4fba70a6e 100644
+--- a/src/tiled/libtilededitor.qbs
++++ b/src/tiled/libtilededitor.qbs
+@@ -2,7 +2,7 @@ import qbs.File
+ import qbs.FileInfo
+ import qbs.TextFile
+ 
+-DynamicLibrary {
++Library {  // browser build: static via modules.config.build.libraryType:static
+     targetName: "tilededitor"
+ 
+     Depends { name: "libtiled" }
+@@ -42,6 +42,10 @@ DynamicLibrary {
+             "_USE_MATH_DEFINES"
+         ];
+ 
++        // Browser build: Qt for WebAssembly has no QProcess
++        if (qbs.toolchain.contains("emscripten"))
++            defs.push("TILED_NO_PROCESS");
++
+         if (project.snapshot)
+             defs.push("TILED_SNAPSHOT");
+ 
+diff --git a/src/tiled/scriptprocess.cpp b/src/tiled/scriptprocess.cpp
+index 655860baf..383901a0c 100644
+--- a/src/tiled/scriptprocess.cpp
++++ b/src/tiled/scriptprocess.cpp
+@@ -29,6 +29,12 @@
+ 
+ #include "scriptmanager.h"
+ 
++#ifdef TILED_NO_PROCESS
++// Browser build: no processes, the script API simply has no Process type.
++namespace Tiled {
++void registerProcess(QJSEngine *) {}
++} // namespace Tiled
++#else
+ #include <QString>
+ #include <QProcess>
+ #include <QProcessEnvironment>
+@@ -330,3 +336,4 @@ void registerProcess(QJSEngine *jsEngine)
+ } // namespace Tiled
+ 
+ #include "scriptprocess.moc"
++#endif // TILED_NO_PROCESS
+diff --git a/src/tiled/utils.cpp b/src/tiled/utils.cpp
+index 51abd7c6b..b5b854aa3 100644
+--- a/src/tiled/utils.cpp
++++ b/src/tiled/utils.cpp
+@@ -519,8 +519,12 @@ static void showInFileManager(const QString &fileName)
+ 
+     // Fall back to xdg-open. We cannot select a file here, because
+     // xdg-open would open the file instead of the file browser...
++#ifndef TILED_NO_PROCESS
+     QProcess::startDetached(QStringLiteral("xdg-open"),
+                             QStringList(QFileInfo(fileName).absolutePath()));
++#else
++    Q_UNUSED(fileName)
++#endif
+ 
+ #endif // !Q_OS_WIN && !Q_OS_MAC
+ }
+diff --git a/src/tiledapp/main.cpp b/src/tiledapp/main.cpp
+index c1785e787..579e3f4a4 100644
+--- a/src/tiledapp/main.cpp
++++ b/src/tiledapp/main.cpp
+@@ -408,8 +408,18 @@ void CommandLineHandler::startNewInstance()
+ }
+ 
+ 
++#ifdef TILED_STATIC_PLUGINS
++#include <QtPlugin>
++Q_IMPORT_PLUGIN(JsonPlugin)
++Q_IMPORT_PLUGIN(CsvPlugin)
++#endif
++
+ int main(int argc, char *argv[])
+ {
++#ifdef TILED_STATIC_PLUGINS
++    // Browser build: resources of the static libtilededitor are not registered automatically
++    Q_INIT_RESOURCE(tilededitor);
++#endif
+ #if defined(Q_OS_WIN) && (!defined(Q_CC_MINGW) || __GNUC__ >= 5)
+     // Make console output work on Windows, if running in a console.
+     if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+diff --git a/src/tiledapp/tiledapp.qbs b/src/tiledapp/tiledapp.qbs
+index 14a921faf..cf018d060 100644
+--- a/src/tiledapp/tiledapp.qbs
++++ b/src/tiledapp/tiledapp.qbs
+@@ -10,6 +10,10 @@ TiledQtGuiApplication {
+     consoleApplication: false
+ 
+     Depends { name: "libtilededitor" }
++    // Browser build: no dynamic plugin loading, link the format plugins in statically
++    readonly property bool staticPlugins: qbs.toolchain.contains("emscripten")
++    Depends { name: "json"; condition: staticPlugins }
++    Depends { name: "csv"; condition: staticPlugins }
+     Depends { name: "ib"; condition: qbs.targetOS.contains("macos") && qbs.toolchainType === "xcode" }
+     Depends { name: "xcode"; condition: qbs.targetOS.contains("macos") && qbs.toolchainType === "xcode" }
+     Depends { name: "Qt.gui-private"; condition: qbs.targetOS.contains("windows") }
+@@ -41,6 +45,9 @@ TiledQtGuiApplication {
+         if (project.sentry)
+             defs.push("TILED_SENTRY");
+ 
++        if (staticPlugins)
++            defs.push("TILED_STATIC_PLUGINS");
++
+         return defs;
+     }
+ 
+@@ -50,6 +57,18 @@ TiledQtGuiApplication {
+         "main.cpp",
+     ]
+ 
++    Properties {
++        // Browser build: same link setup as Qt's own wasm finalizer, plus Asyncify for nested event loops
++        condition: staticPlugins
++        cpp.driverLinkerFlags: base.concat([
++            "-sASYNCIFY", "-Os", "-lembind", "-sUSE_ZLIB=1",
++            "-sALLOW_MEMORY_GROWTH", "-sINITIAL_MEMORY=64MB", "-sMAXIMUM_MEMORY=2GB",
++            "-sSTACK_SIZE=5MB", "-sMAX_WEBGL_VERSION=2", "-sFETCH", "-sERROR_ON_UNDEFINED_SYMBOLS=1",
++            "-sMODULARIZE=1", "-sEXPORT_NAME=tiled_entry",
++            "-sEXPORTED_RUNTIME_METHODS=UTF16ToString,stringToUTF16,JSEvents,specialHTMLTargets,FS,callMain"
++        ])
++    }
++
+     Properties {
+         condition: qbs.targetOS.contains("macos")
+         cpp.frameworks: ["Foundation"]
+-- 
+2.47.3
+

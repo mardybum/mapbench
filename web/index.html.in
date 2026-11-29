@@ -1,0 +1,69 @@
+<!doctype html>
+<!--
+  Browser build loader page, written for this port (does not use Qt's qtloader.js / wasm_shell.html).
+  License: same as the application it loads (@LICENSE@).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, height=device-height, user-scalable=0">
+<title>@TITLE@</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #e8e8e8; font: 14px system-ui, sans-serif; }
+  #screen { position: absolute; inset: 0; }
+  #status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #333; }
+  #status[hidden] { display: none; }
+  #bar { width: 240px; height: 6px; background: #ccc; border-radius: 3px; overflow: hidden; }
+  #bar > div { height: 100%; width: 0; background: #555; transition: width .2s; }
+  #footer { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #555; z-index: 10; pointer-events: auto; }
+  #footer[hidden] { display: none; }
+  #footer a { color: #555; }
+  #legal { position: absolute; right: 6px; top: 4px; font-size: 11px; z-index: 10; background: rgba(240,240,240,.85); padding: 1px 5px; border-radius: 3px; }
+  #legal a { color: #333; text-decoration: none; }
+</style>
+</head>
+<body>
+<div id="screen"></div>
+<div id="status"><div id="msg">Loading @TITLE@ ...</div><div id="bar"><div></div></div></div>
+<div id="footer">@FOOTER@</div>
+<div id="legal"><a href="source/" target="_blank" rel="noopener">source</a> · <a href="licenses/THIRD_PARTY.md" target="_blank" rel="noopener">licenses</a></div>
+<script src="@APP@.js"></script>
+<script>
+(async () => {
+  const status = document.getElementById('status'), msg = document.getElementById('msg');
+  const bar = document.querySelector('#bar > div'), footer = document.getElementById('footer');
+  const fail = (text) => { status.hidden = false; msg.textContent = text; bar.parentElement.hidden = true; };
+  try {
+    // Fetch the wasm ourselves to show download progress.
+    const resp = await fetch('@APP@.wasm');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status + ' for @APP@.wasm');
+    const total = +resp.headers.get('Content-Length') || 0;
+    const reader = resp.body.getReader(); const chunks = []; let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      chunks.push(value); got += value.length;
+      if (total) bar.style.width = Math.min(100, 100 * got / total) + '%';
+      msg.textContent = 'Loading @TITLE@ ... ' + (got / 1048576).toFixed(1) + ' MB';
+    }
+    const bytes = new Uint8Array(got); let off = 0; for (const c of chunks) { bytes.set(c, off); off += c.length; }
+    msg.textContent = 'Starting ...';
+    const instance = await @ENTRY@({
+      qtContainerElements: [document.getElementById('screen')],
+      qtFontDpi: 96,
+      noInitialRun: true,
+      instantiateWasm: (imports, ok) => { WebAssembly.instantiate(bytes, imports).then(r => ok(r.instance, r.module)); return {}; },
+      onRuntimeInitialized: () => { status.hidden = true; setTimeout(() => { footer.hidden = true; }, 8000); },
+      onAbort: (t) => fail('The app stopped: ' + t),
+      print: (t) => console.log(t),
+      printErr: (t) => console.warn(t),
+    });
+    instance.callMain([]);
+  } catch (e) {
+    if (e && e.name === 'ExitStatus') return;
+    console.error(e);
+    fail('Could not start: ' + (e && e.message ? e.message : e));
+  }
+})();
+</script>
+</body>
+</html>
