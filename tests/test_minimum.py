@@ -59,11 +59,14 @@ def main():
     ok = True
     console = []
     with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 800})
+        firefox = "--firefox" in sys.argv
+        browser = (p.firefox if firefox else p.chromium).launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 800}, accept_downloads=True)
         # Headless Chromium cannot show File System Access pickers; the fake picker captures saves
         # and serves queued uploads through the same API Qt uses in Chrome.
-        page.add_init_script(FAKE_PICKER)
+        if not firefox:
+            page.add_init_script(FAKE_PICKER)
+        downloads = []
         page.on("pageerror", lambda e: console.append(f"pageerror: {e}"))
 
         t0 = time.time()
@@ -84,10 +87,16 @@ def main():
         page.mouse.click(1130, 590)
         page.wait_for_timeout(1500)
         page.mouse.click(739, 282)
-        page.evaluate("u => { window.__nextUpload = u; }",
-                      {"name": "tiles8.png", "type": "image/png",
-                       "b64": base64.b64encode(open(TILESET, "rb").read()).decode()})
-        page.mouse.click(829, 361)
+        if firefox:
+            # Firefox has no File System Access API: Qt opens a regular file input.
+            with page.expect_file_chooser(timeout=15_000) as fc:
+                page.mouse.click(829, 361)
+            fc.value.set_files(TILESET)
+        else:
+            page.evaluate("u => { window.__nextUpload = u; }",
+                          {"name": "tiles8.png", "type": "image/png",
+                           "b64": base64.b64encode(open(TILESET, "rb").read()).decode()})
+            page.mouse.click(829, 361)
         page.wait_for_timeout(1500)
         page.mouse.click(752, 505)
         page.wait_for_timeout(2000)
@@ -113,8 +122,18 @@ def main():
         # Save as TMX (Ctrl+S on an untitled map opens Save As inside the tab)
         page.keyboard.press("Control+s")
         page.wait_for_timeout(2500)
-        page.mouse.click(904, 513)
-        page.wait_for_function("() => window.__saved.length > 0", timeout=60_000)
+        def save_click():
+            if firefox:
+                with page.expect_download(timeout=60_000) as dl:
+                    page.mouse.click(904, 513)
+                d = dl.value
+                downloads.append({"name": d.suggested_filename, "b64": base64.b64encode(open(d.path(), "rb").read()).decode()})
+            else:
+                n = page.evaluate("() => window.__saved.length")
+                page.mouse.click(904, 513)
+                page.wait_for_function(f"() => window.__saved.length > {n}", timeout=60_000)
+
+        save_click()
 
         # Save as JSON: Save As, pick the JSON type, Save
         page.keyboard.press("Control+Shift+s")
@@ -124,9 +143,8 @@ def main():
         page.mouse.click(540, 574)
         page.wait_for_timeout(800)
         shot(page, "05-saveas-json")
-        page.mouse.click(904, 513)
-        page.wait_for_function("() => window.__saved.length > 1", timeout=60_000)
-        saved = page.evaluate("() => window.__saved")
+        save_click()
+        saved = downloads if firefox else page.evaluate("() => window.__saved")
         browser.close()
     httpd.shutdown()
 

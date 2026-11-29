@@ -10,5 +10,5 @@ open(os.path.join(d, "index.html"), "w").write(f"""<!doctype html><meta charset=
 the build scripts, and the Qt 6.12.1 modules that are linked into it. License texts and third-party notices:
 <a href="../licenses/THIRD_PARTY.md">THIRD_PARTY.md</a>.</p>
 <ul>{items}</ul>
-<p>Build steps: unpack browser-build-scripts.tar.xz and follow its README.</p>
+<p>Build steps: unpack browser-build-scripts.tar.xz and follow its README. scripts/build.sh clones upstream from GitHub by default; to build only from the files on this page run it with FROM_TARBALL=/path/to/the-patched-tarball.tar.xz. Qt configure options and toolchain versions: build-info.tar.xz.</p>
 </body>""")

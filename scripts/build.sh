@@ -10,6 +10,11 @@ S=$ROOT/work/qbs-settings
 STAMP=$ROOT/work/.patches.sha256
 NEW=$(cat "$ROOT"/patches/*.patch | sha256sum | awk '{print $1}')
 if [ -d "$SRC" ] && [ "$(cat "$STAMP" 2>/dev/null)" != "$NEW" ]; then rm -rf "$SRC" "$B"; fi
+if [ ! -d "$SRC" ] && [ -n "${FROM_TARBALL:-}" ]; then
+  # Build from the patched source tarball served under site/source/ (no GitHub access needed)
+  mkdir -p "$SRC" && tar xJf "$FROM_TARBALL" -C "$SRC" --strip-components=1
+  mkdir -p "$ROOT/work"; echo "$NEW" > "$STAMP"
+fi
 if [ ! -d "$SRC" ]; then
   git clone -q https://github.com/mapeditor/tiled.git "$SRC"
   git -C "$SRC" checkout -q "$UPSTREAM_COMMIT"
@@ -17,6 +22,8 @@ if [ ! -d "$SRC" ]; then
   mkdir -p "$ROOT/work"; echo "$NEW" > "$STAMP"
 fi
 source "$T/emsdk/emsdk_env.sh" >/dev/null 2>&1
+# Mark the version as a browser build (shown in the About dialog and the title bar)
+export TILED_VERSION="${TILED_VERSION:-1.12.2-browser}"
 Q=$T/qbs/bin/qbs
 if [ ! -d "$S" ]; then
   $Q setup-toolchains --settings-dir "$S" --type emscripten "$(which emcc)" emcc
@@ -29,10 +36,11 @@ $Q build -j "${JOBS:-3}" -p tiled --settings-dir "$S" -f "$SRC/tiled.qbs" -d "$B
   products.libtiledquick.condition:false products.archive.condition:false products.installer.condition:false \
   project.dbus:false
 OUT=$(dirname "$(find "$B/release" -name tiled.wasm | head -1)")
-"$ROOT/scripts/make-site.sh" tiled "$OUT" "$ROOT/site" "${SITE_TITLE:-Tiled (unofficial browser build)}" "GPL-2.0-or-later" "${SITE_FOOTER:-}"
+"$ROOT/scripts/make-site.sh" tiled "$OUT" "$ROOT/site" "${SITE_TITLE:-Tiled (unofficial browser build)}" "GPL-3.0 (Tiled GPL-2.0-or-later, built with Qt under GPL-3.0)" "${SITE_FOOTER:-}"
 rm -rf "$ROOT/site/licenses"
 cp -r "$ROOT/licenses" "$ROOT/site/licenses"
 cp "$ROOT/LICENSE" "$ROOT/site/licenses/LICENSE-GPL-2.0.txt"
+cp "$ROOT/licenses/qt/GPL-3.0-only.txt" "$ROOT/site/licenses/LICENSE-GPL-3.0.txt"
 "$ROOT/scripts/fetch-sources.sh" >/dev/null
 mkdir -p "$ROOT/site/source"
 cp "$ROOT"/source-bundle/* "$ROOT/site/source/"

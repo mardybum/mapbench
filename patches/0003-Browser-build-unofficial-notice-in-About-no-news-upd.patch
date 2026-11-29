@@ -1,0 +1,129 @@
+From 4568e924c2d2aba4ae12a5e1d701e298457ff259 Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 14:06:49 +0100
+Subject: [PATCH 3/3] Browser build: unofficial notice in About, no news/update
+ requests, hide forum/donate, report failed uploads
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016gfet8UNZoMjkdMNYJbxyM
+---
+ src/tiled/aboutdialog.cpp       | 5 +++++
+ src/tiled/mainwindow.cpp        | 7 +++++++
+ src/tiled/newsfeed.cpp          | 7 +++++++
+ src/tiled/newtilesetdialog.cpp  | 4 +++-
+ src/tiled/newversionchecker.cpp | 7 +++++++
+ 5 files changed, 29 insertions(+), 1 deletion(-)
+
+diff --git a/src/tiled/aboutdialog.cpp b/src/tiled/aboutdialog.cpp
+index ae19863c9..0898d73dc 100644
+--- a/src/tiled/aboutdialog.cpp
++++ b/src/tiled/aboutdialog.cpp
+@@ -53,7 +53,12 @@ AboutDialog::AboutDialog(QWidget *parent): QDialog(parent)
+             "<p align=\"center\"><a href=\"https://www.mapeditor.org/\">https://www.mapeditor.org/</a></p>\n")
+             .arg(QApplication::applicationVersion(), QStringLiteral("2026"));
+ 
++#ifdef Q_OS_WASM
++    textBrowser->setHtml(QStringLiteral("<p align=\"center\"><b>Unofficial browser build.</b> Not affiliated with or endorsed by the Tiled project. "
++                                        "Please report problems with this build to its maintainers, not to the Tiled project.</p>\n") + html);
++#else
+     textBrowser->setHtml(html);
++#endif
+ 
+     if (auto *style = qobject_cast<TiledProxyStyle*>(QApplication::style()))
+         if (style->isDark())
+diff --git a/src/tiled/mainwindow.cpp b/src/tiled/mainwindow.cpp
+index 69a639162..5d923d6f0 100644
+--- a/src/tiled/mainwindow.cpp
++++ b/src/tiled/mainwindow.cpp
+@@ -698,6 +698,11 @@ MainWindow::MainWindow(QWidget *parent, Qt::WindowFlags flags)
+         QDesktopServices::openUrl(QUrl(QLatin1String("https://www.mapeditor.org/donate")));
+     });
+     connect(mUi->actionAbout, &QAction::triggered, this, &MainWindow::aboutTiled);
++#ifdef Q_OS_WASM
++    // Browser build: upstream forum and donations are for the official releases
++    mUi->actionForum->setVisible(false);
++    mUi->actionDonate->setVisible(false);
++#endif
+     connect(mUi->actionAboutQt, &QAction::triggered, qApp, &QApplication::aboutQt);
+ 
+     // Add recent file actions to the recent files menu
+@@ -900,8 +905,10 @@ MainWindow::MainWindow(QWidget *parent, Qt::WindowFlags flags)
+             openCrashReporterPopup();
+ #endif
+ 
++#ifndef Q_OS_WASM
+         if (preferences->shouldShowDonationReminder())
+             showDonationPopup();
++#endif
+     });
+ }
+ 
+diff --git a/src/tiled/newsfeed.cpp b/src/tiled/newsfeed.cpp
+index 0c613a6c5..646ccc642 100644
+--- a/src/tiled/newsfeed.cpp
++++ b/src/tiled/newsfeed.cpp
+@@ -52,6 +52,10 @@ NewsFeed::NewsFeed(QObject *parent)
+ 
+ void NewsFeed::setEnabled(bool enabled)
+ {
++#ifdef Q_OS_WASM
++    // Browser build: no requests to upstream servers from visitors' browsers
++    enabled = false;
++#endif
+     if (mRefreshTimer.isActive() == enabled)
+         return;
+ 
+@@ -76,6 +80,9 @@ void NewsFeed::setEnabled(bool enabled)
+  */
+ void NewsFeed::refresh()
+ {
++#ifdef Q_OS_WASM
++    return;
++#endif
+     mNetworkAccessManager->get(QNetworkRequest(QUrl(QLatin1String(feedUrl))));
+     mErrorString.clear();
+     emit errorStringChanged(mErrorString);
+diff --git a/src/tiled/newtilesetdialog.cpp b/src/tiled/newtilesetdialog.cpp
+index 9c6a4e6ef..82ed07f9a 100644
+--- a/src/tiled/newtilesetdialog.cpp
++++ b/src/tiled/newtilesetdialog.cpp
+@@ -274,8 +274,10 @@ void NewTilesetDialog::browse()
+         QDir().mkpath(dir);
+         const QString f = dir + QLatin1Char('/') + QFileInfo(name).fileName();
+         QFile file(f);
+-        if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size())
++        if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size()) {
++            QMessageBox::warning(this, tr("Tileset Image"), tr("Could not copy %1 into the browser's storage: %2").arg(name, file.errorString()));
+             return;
++        }
+         file.close();
+         mUi->image->setText(f);
+         mPath = f;
+diff --git a/src/tiled/newversionchecker.cpp b/src/tiled/newversionchecker.cpp
+index 75decce79..727ff40c0 100644
+--- a/src/tiled/newversionchecker.cpp
++++ b/src/tiled/newversionchecker.cpp
+@@ -48,6 +48,10 @@ NewVersionChecker::NewVersionChecker(QObject *parent)
+ 
+ void NewVersionChecker::setEnabled(bool enabled)
+ {
++#ifdef Q_OS_WASM
++    // Browser build: no requests to upstream servers from visitors' browsers
++    enabled = false;
++#endif
+     if (mRefreshTimer.isActive() == enabled)
+         return;
+ 
+@@ -71,6 +75,9 @@ void NewVersionChecker::setEnabled(bool enabled)
+  */
+ void NewVersionChecker::refresh()
+ {
++#ifdef Q_OS_WASM
++    return;
++#endif
+     mNetworkAccessManager->get(QNetworkRequest(QUrl(QLatin1String(versionInfoUrl))));
+     mErrorString.clear();
+     emit errorStringChanged(mErrorString);
+-- 
+2.47.3
+
